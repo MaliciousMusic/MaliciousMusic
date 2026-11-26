@@ -18,6 +18,35 @@ def ttf():
     return p
 
 
+RAMP = "$@B%8&WM#*oahkbdpqwmZO0QLCJUYXzcvunxrjft/\\|()1{}[]?-_+~<>i!lI;:,\"^`'. "
+INV = {c: RAMP[len(RAMP) - 2 - i] for i, c in enumerate(RAMP[:-1])}
+
+
+def white(txt, out_w=720):
+    """White glyphs on a transparent background; density ramp inverted so the face reads positive on dark."""
+    font = ImageFont.truetype(ttf(), SIZE)
+    cw = font.getlength("M")
+    rows = [r.ljust(300) for r in open(os.path.join(HERE, txt)).read().split("\n")[:166]]
+    W, H = int((C1 - C0) * cw), (R1 - R0) * SIZE
+    mask = Image.new("L", (W, H), 0)
+    d = ImageDraw.Draw(mask)
+    for i, r in enumerate(rows[R0:R1]):
+        d.text((0, i * SIZE), "".join(INV.get(c, c) for c in r[C0:C1]), font=font, fill=255)
+    # soften the bottom (shoulders) so the bust melts into the page
+    fade = Image.new("L", (1, H))
+    for y in range(H):
+        t = y / H
+        fade.putpixel((0, y), int(255 * (1 if t < .62 else max(0, 1 - (t - .62) / .38) ** 1.4)))
+    from PIL import ImageChops
+    alpha = ImageChops.multiply(mask, fade.resize((W, H)))
+    img = Image.new("RGBA", (W, H), (255, 255, 255, 0))
+    img.putalpha(alpha)
+    img = img.resize((out_w, int(H * out_w / W)), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "WEBP", quality=85, method=6)
+    return buf.getvalue(), img.size
+
+
 def frame(txt, out_w=720):
     font = ImageFont.truetype(ttf(), SIZE)
     cw = font.getlength("M")

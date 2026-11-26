@@ -172,15 +172,49 @@ def hero():
              '<animate attributeName="opacity" values="1;.25;1" dur="1.6s" repeatCount="indefinite"/></circle>'
              f'{P(MONO, "AI R&D  /  FOUNDER  /  CLERMONT-FERRAND, FR", 14, 88, 93, INK2, .14)}</g>')
 
-    # name: drawn stroke, then filled
-    for i, (word, y) in enumerate([("Hadrien", 222), ("Lonjaret", 350)]):
-        d = SERIF.d(word, 132, 60, y, -0.01)
-        b0 = .3 + i * .55
-        b.append(f'<path d="{d}" fill="{INK}" fill-opacity="0" stroke="{ACC}" stroke-width="1.4" pathLength="1" '
-                 f'stroke-dasharray="1" stroke-dashoffset="1">'
-                 f'<animate attributeName="stroke-dashoffset" from="1" to="0" begin="{b0}s" dur="2.4s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".4 0 .2 1"/>'
-                 f'<animate attributeName="fill-opacity" from="0" to="1" begin="{b0+1.7}s" dur=".9s" fill="freeze"/>'
-                 f'<animate attributeName="stroke-opacity" from="1" to="0" begin="{b0+2.2}s" dur=".8s" fill="freeze"/></path>')
+    # name: capitals in Unbounded; every cycle the letters scramble into TDAH, then back
+    import random
+    rnd = random.Random(33)
+    NAME = Font("Unbounded-caps.ttf", wght=760)
+    size, ls = 96, -0.02
+    GL = "ABCDEFGHJKLNPRSTUVXYZ0123456789#$"
+    T = 9.0                                   # one full cycle
+    S1, N1, S2, D1 = 0.0, 0.9, 5.2, 6.0       # scramble-in, name, scramble-out, TDAH ... back to 0
+    def seg(s0, e0, d, color, extra=""):
+        k0, k1 = s0 / T, e0 / T
+        if k0 <= 0:
+            vals, kt = "1;0;0", f"0;{k1:.4f};1"
+        elif k1 >= 1:
+            vals, kt = "0;1;1", f"0;{k0:.4f};1"
+        else:
+            vals, kt = "0;1;0;0", f"0;{k0:.4f};{k1:.4f};1"
+        return (f'<path d="{d}" fill="{color}" opacity="{1 if k0 <= 0 else 0}" {extra}>'
+                f'<animate attributeName="opacity" values="{vals}" keyTimes="{kt}" calcMode="discrete" dur="{T}s" repeatCount="indefinite"/></path>')
+    def scramble(slot_x, slot_w, y, t0, t1, n):
+        out, step = [], (t1 - t0) / n
+        for j in range(n):
+            ch = rnd.choice(GL)
+            w = NAME.width(ch, size)
+            out.append(seg(t0 + j * step, t0 + (j + 1) * step, NAME.d(ch, size, slot_x + (slot_w - w) / 2, y), ACC if j % 2 else INK2))
+        return out
+    lines = [("HADRIEN", 212), ("LONJARET", 322)]
+    tdah_x = 60
+    tdah = "TDAH"
+    for li, (word, y) in enumerate(lines):
+        x = 60.0
+        for ci, ch in enumerate(word):
+            w = NAME.width(ch, size)
+            st = ci * 0.05 + li * 0.12        # ripple left to right
+            b.extend(scramble(x, w, y, S1, N1 + st, 4))
+            b.append(seg(N1 + st, S2 + st, NAME.d(ch, size, x, y), INK))
+            b.extend(scramble(x, w, y, S2 + st, D1 + st, 4))
+            if li == 0 and ci < len(tdah):
+                tc = tdah[ci]
+                b.append(seg(D1 + st, T, NAME.d(tc, size, tdah_x, y), ACC))
+                tdah_x += NAME.width(tc, size) + ls * size
+            x += w + ls * size
+    # under TDAH, a small mono caption so the joke lands
+    b.append(seg(D1 + .4, T, MONO_B.d("MODE: HYPERFOCUS  /  7,036 CONTRIBUTIONS IN 2026", 14, 64, 262, .14), INK2))
 
     # rotating roles (the portfolio's list)
     roles = ["AI R&D engineer", "founder, six times over", "footwear designer", "industrial CAD",
@@ -207,9 +241,8 @@ def hero():
 
     # ASCII portrait, cycling the portfolio's three frames (rasterised: exact on every machine)
     import base64 as _b64
-    from ascii_raster import frame as _frame
-    imgs = [_frame(f, 600)[0] for f in ["portrait-ascii.txt", "portrait-ascii-2.txt", "portrait-ascii-3.txt"]]
-    b.append(f'<rect x="790" y="58" width="430" height="500" rx="18" fill="#f4f1ea" stroke="{LINE}"/>')
+    from ascii_raster import white as _white
+    imgs = [_white(f, 600)[0] for f in ["portrait-ascii.txt", "portrait-ascii-2.txt", "portrait-ascii-3.txt"]]
     b.append('<g clip-path="url(#pclip)">')
     F, fd = len(imgs), 5.0
     iw = 500 * 600 / 728
@@ -221,9 +254,7 @@ def hero():
             anim = f'values="0;0;1;1;0;0" keyTimes="0;{a-.04:.3f};{a:.3f};{z-.04:.3f};{z:.3f};1"'
         b.append(f'<image href="data:image/webp;base64,{_b64.b64encode(im).decode()}" x="{790 + (430 - iw) / 2:.1f}" y="58" width="{iw:.1f}" height="500" '
                  f'opacity="{1 if k == 0 else 0}"><animate attributeName="opacity" {anim} dur="{F*fd}s" repeatCount="indefinite"/></image>')
-    # scanline
-    b.append(f'<rect x="790" y="58" width="430" height="40" fill="{ACC}" opacity=".08">'
-             '<animate attributeName="y" values="18;560" dur="4.2s" repeatCount="indefinite"/></rect></g>')
+    b.append('</g>')
     b.append(P(MONO, "FIG. 01 — THE FOUNDER, ASCII", 10, 1214, 578, INK3, .12, "end"))
 
     # marquee ticker

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/hero.svg?v=3" width="100%" alt="Hadrien Lonjaret — founder, AI R&D" />
+<img src="assets/hero.svg?v=4" width="100%" alt="Hadrien Lonjaret — founder, AI R&D" />
 
 <a href="https://www.linkedin.com/in/hadrien-lonjaret-27680a15b"><img src="assets/btn-linkedin.svg" width="32%" alt="LinkedIn" /></a>
 <a href="https://www.kaggle.com/agent33"><img src="assets/btn-kaggle.svg" width="32%" alt="Kaggle" /></a>
