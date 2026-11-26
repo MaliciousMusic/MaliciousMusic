@@ -162,7 +162,7 @@ def hero():
          '<stop offset="1" stop-color="#f0612a" stop-opacity="0"/></radialGradient>'
          '<linearGradient id="asc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb08a"/>'
          '<stop offset=".55" stop-color="#f0612a"/><stop offset="1" stop-color="#7a2a10"/></linearGradient>'
-         '<clipPath id="pclip"><rect x="790" y="58" width="430" height="0">'
+         '<clipPath id="pclip"><rect x="790" y="58" width="430" height="0" rx="18">'
          '<animate attributeName="height" from="0" to="500" begin=".2s" dur="2.2s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".3 .7 .2 1"/></rect></clipPath>'
          f'<clipPath id="hclip"><rect width="{W}" height="{H}" rx="26"/></clipPath></defs>',
          f'<rect width="{W}" height="{H}" fill="url(#glow)"><animate attributeName="opacity" values=".7;1;.7" dur="6s" repeatCount="indefinite"/></rect>']
@@ -205,37 +205,25 @@ def hero():
     for i, line in enumerate(tag):
         b.append(f'<g opacity="0">{fade_up(2.4 + i*.15)}{P(SANS, line, 19, 62, 500 + i*30, INK2)}</g>')
 
-    # ASCII portrait, cycling the portfolio's three frames
-    frames = []
-    for f in ["portrait-ascii.txt", "portrait-ascii-2.txt", "portrait-ascii-3.txt"]:
-        rows = open(os.path.join(HERE, f)).read().split("\n")[:165]
-        # the portfolio draws dark ink on white: invert the density ramp for a dark panel
-        ramp = "$@B%8&WM#*oahkbdpqwmZO0QLCJUYXzcvunxrjft/\\|()1{}[]?-_+~<>i!lI;:,\"^`'. "
-        inv = {c: ramp[len(ramp) - 2 - i] for i, c in enumerate(ramp[:-1])}
-        frames.append(["".join(inv.get(c, c) for c in r.ljust(300)[::2]) for r in rows[::2]])
-    nr = len(frames[0])
-    lh = 500 / nr
-    b.append(f'<rect x="790" y="58" width="430" height="500" rx="18" fill="#0e0e10" stroke="{LINE}"/>')
+    # ASCII portrait, cycling the portfolio's three frames (rasterised: exact on every machine)
+    import base64 as _b64
+    from ascii_raster import frame as _frame
+    imgs = [_frame(f, 600)[0] for f in ["portrait-ascii.txt", "portrait-ascii-2.txt", "portrait-ascii-3.txt"]]
+    b.append(f'<rect x="790" y="58" width="430" height="500" rx="18" fill="#f4f1ea" stroke="{LINE}"/>')
     b.append('<g clip-path="url(#pclip)">')
-    F, fd = len(frames), 5.0
-    for k, fr in enumerate(frames):
+    F, fd = len(imgs), 5.0
+    iw = 500 * 600 / 728
+    for k, im in enumerate(imgs):
         a, z = k / F, (k + 1) / F
-        vals = "1;1;0;0;1" if k == 0 else "0;0;1;1;0;0" if True else ""
         if k == 0:
-            anim = f'values="1;1;0;0;1;1" keyTimes="0;{z-.03:.3f};{z:.3f};{1-.03:.3f};{1-.0001:.4f};1"'
+            anim = f'values="1;1;0;0;1;1" keyTimes="0;{z-.04:.3f};{z:.3f};{1-.04:.3f};{1-.0001:.4f};1"'
         else:
-            anim = f'values="0;0;1;1;0;0" keyTimes="0;{a-.03:.3f};{a:.3f};{z-.03:.3f};{z:.3f};1"'
-        lines = []
-        for j, row in enumerate(fr):
-            if not row.strip():
-                continue
-            lines.append(f'<text x="800" y="{70 + j*lh:.2f}" textLength="410" lengthAdjust="spacingAndGlyphs">{html.escape(row)}</text>')
-        b.append(f'<g opacity="{1 if k == 0 else 0}" fill="url(#asc)" font-family="DejaVu Sans Mono,Menlo,Consolas,monospace" '
-                 f'font-size="{lh*1.02:.2f}" xml:space="preserve" style="white-space:pre">'
-                 f'<animate attributeName="opacity" {anim} dur="{F*fd}s" repeatCount="indefinite"/>{"".join(lines)}</g>')
+            anim = f'values="0;0;1;1;0;0" keyTimes="0;{a-.04:.3f};{a:.3f};{z-.04:.3f};{z:.3f};1"'
+        b.append(f'<image href="data:image/webp;base64,{_b64.b64encode(im).decode()}" x="{790 + (430 - iw) / 2:.1f}" y="58" width="{iw:.1f}" height="500" '
+                 f'opacity="{1 if k == 0 else 0}"><animate attributeName="opacity" {anim} dur="{F*fd}s" repeatCount="indefinite"/></image>')
     # scanline
-    b.append(f'<rect x="790" y="58" width="430" height="46" fill="url(#asc)" opacity=".10">'
-             '<animate attributeName="y" values="40;560" dur="3.8s" repeatCount="indefinite"/></rect></g>')
+    b.append(f'<rect x="790" y="58" width="430" height="40" fill="{ACC}" opacity=".08">'
+             '<animate attributeName="y" values="18;560" dur="4.2s" repeatCount="indefinite"/></rect></g>')
     b.append(P(MONO, "FIG. 01 — THE FOUNDER, ASCII", 10, 1214, 578, INK3, .12, "end"))
 
     # marquee ticker
