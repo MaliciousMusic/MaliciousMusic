@@ -1,7 +1,11 @@
 """Generate the animated SVG assets of the GitHub profile README.
 
-Text is converted to paths with the portfolio's own fonts (Fraunces, Inter,
-JetBrains Mono), so it renders identically everywhere GitHub shows an <img>.
+Same charter as the portfolio (lonjarethadrien.com): white paper, near-black
+ink, burnt-orange accent, one colour per project; Fraunces for titles and
+figures, Inter for text, JetBrains Mono for labels. Text is converted to paths
+with those fonts, so it renders identically everywhere GitHub shows an <img>.
+Data: calendar.json (GitHub GraphQL contributionCalendar, refreshed before a
+build) and the project sheets of the portfolio (data/projets.mjs).
 Animations are SMIL/CSS only (GitHub strips scripts).
 
     python3 gen.py            # writes ../assets/*.svg
@@ -16,10 +20,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "assets")
 os.makedirs(OUT, exist_ok=True)
 
-# ── palette (portfolio, inverted for dark) ─────────────────────────────
-BG, CARD, CARD2, LINE = "#0a0a0b", "#111113", "#18181b", "#26262b"
-INK, INK2, INK3 = "#f4f4f2", "#a1a1a6", "#5d5d63"
-ACC = "#f0612a"          # portfolio accent #c2410c, lifted for dark backgrounds
+# ── palette : the portfolio's own (lonjarethadrien.com, css/style.css) ──
+# white paper, near-black ink, one burnt-orange accent, one colour per project
+PAPER, PAPER2, LINE = "#ffffff", "#f5f5f4", "#e7e7e5"
+INK, INK2, INK3 = "#111111", "#6b6b6b", "#a3a3a0"
+ACC = "#c2410c"
 
 
 def ntos(v):
@@ -126,23 +131,6 @@ def logo_uri(file, recolor=None):
     return "data:image/svg+xml;base64," + base64.b64encode(s.encode()).decode()
 
 
-def frame(w, h, r=22, fill=CARD, stroke=LINE):
-    return f'<rect x=".5" y=".5" width="{w-1}" height="{h-1}" rx="{r}" fill="{fill}" stroke="{stroke}"/>'
-
-
-def comet(w, h, color, r=22, dur=7, begin=0):
-    """A short bright segment running round the card border, forever."""
-    return (f'<rect x="1" y="1" width="{w-2}" height="{h-2}" rx="{r}" fill="none" stroke="{color}" '
-            f'stroke-width="2" pathLength="100" stroke-dasharray="9 91" stroke-linecap="round" opacity=".9">'
-            f'<animate attributeName="stroke-dashoffset" from="100" to="0" dur="{dur}s" begin="{begin}s" repeatCount="indefinite"/></rect>')
-
-
-def grid(w, h, step=32, color="#ffffff", op=0.035, pid="g"):
-    return (f'<defs><pattern id="{pid}" width="{step}" height="{step}" patternUnits="userSpaceOnUse">'
-            f'<path d="M{step} 0H0V{step}" fill="none" stroke="{color}" stroke-opacity="{op}"/></pattern></defs>'
-            f'<rect width="{w}" height="{h}" fill="url(#{pid})"/>')
-
-
 def fade_up(begin, dur=0.7, dy=14):
     return (f'<animate attributeName="opacity" from="0" to="1" begin="{begin}s" dur="{dur}s" fill="freeze"/>'
             f'<animateTransform attributeName="transform" type="translate" from="0 {dy}" to="0 0" begin="{begin}s" '
@@ -154,144 +142,63 @@ def arrow(x, y, color, s=1.0):
             f'stroke-width="{1.8*s}" stroke-linecap="round" stroke-linejoin="round"/>')
 
 
-# ═══ HERO ══════════════════════════════════════════════════════════════
-def hero():
-    W, H = 1280, 640
-    b = [f'<rect width="{W}" height="{H}" rx="26" fill="{BG}"/>', grid(W, H, pid="hg"),
-         '<defs><radialGradient id="glow" cx="18%" cy="22%" r="60%"><stop offset="0" stop-color="#f0612a" stop-opacity=".22"/>'
-         '<stop offset="1" stop-color="#f0612a" stop-opacity="0"/></radialGradient>'
-         '<linearGradient id="asc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb08a"/>'
-         '<stop offset=".55" stop-color="#f0612a"/><stop offset="1" stop-color="#7a2a10"/></linearGradient>'
-         '<clipPath id="pclip"><rect x="790" y="58" width="430" height="0" rx="18">'
-         '<animate attributeName="height" from="0" to="500" begin=".2s" dur="2.2s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".3 .7 .2 1"/></rect></clipPath>'
-         f'<clipPath id="hclip"><rect width="{W}" height="{H}" rx="26"/></clipPath></defs>',
-         f'<rect width="{W}" height="{H}" fill="url(#glow)"><animate attributeName="opacity" values=".7;1;.7" dur="6s" repeatCount="indefinite"/></rect>']
+def mix(c, t, base="#ffffff"):
+    """c over base at opacity t (CSS color-mix in srgb)."""
+    a = [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(base[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(bb + (aa - bb) * t):02x}" for aa, bb in zip(a, b))
 
-    # kicker with live dot
-    b.append(f'<g opacity="0">{fade_up(.1)}<circle cx="72" cy="88" r="5" fill="{ACC}">'
-             '<animate attributeName="opacity" values="1;.25;1" dur="1.6s" repeatCount="indefinite"/></circle>'
-             f'{P(MONO, "AI R&D  /  FOUNDER  /  CLERMONT-FERRAND, FR", 14, 88, 93, INK2, .14)}</g>')
 
-    # name: capitals in Unbounded; every cycle the letters scramble into TDAH, then back
-    import random
-    rnd = random.Random(33)
-    NAME = Font("Unbounded-caps.ttf", wght=760)
-    size, ls = 96, -0.02
-    GL = "ABCDEFGHJKLNPRSTUVXYZ0123456789#$"
-    T = 9.0                                   # one full cycle
-    S1, N1, S2, D1 = 0.0, 0.9, 5.2, 6.0       # scramble-in, name, scramble-out, TDAH ... back to 0
-    def seg(s0, e0, d, color, extra=""):
-        k0, k1 = s0 / T, e0 / T
-        if k0 <= 0:
-            vals, kt = "1;0;0", f"0;{k1:.4f};1"
-        elif k1 >= 1:
-            vals, kt = "0;1;1", f"0;{k0:.4f};1"
-        else:
-            vals, kt = "0;1;0;0", f"0;{k0:.4f};{k1:.4f};1"
-        return (f'<path d="{d}" fill="{color}" opacity="{1 if k0 <= 0 else 0}" {extra}>'
-                f'<animate attributeName="opacity" values="{vals}" keyTimes="{kt}" calcMode="discrete" dur="{T}s" repeatCount="indefinite"/></path>')
-    def scramble(slot_x, slot_w, y, t0, t1, n):
-        out, step = [], (t1 - t0) / n
-        for j in range(n):
-            ch = rnd.choice(GL)
-            w = NAME.width(ch, size)
-            out.append(seg(t0 + j * step, t0 + (j + 1) * step, NAME.d(ch, size, slot_x + (slot_w - w) / 2, y), ACC if j % 2 else INK2))
-        return out
-    lines = [("HADRIEN", 212), ("LONJARET", 322)]
-    tdah_x = 60
-    tdah = "TDAH"
-    for li, (word, y) in enumerate(lines):
-        x = 60.0
-        for ci, ch in enumerate(word):
-            w = NAME.width(ch, size)
-            st = ci * 0.05 + li * 0.12        # ripple left to right
-            b.extend(scramble(x, w, y, S1, N1 + st, 4))
-            b.append(seg(N1 + st, S2 + st, NAME.d(ch, size, x, y), INK))
-            b.extend(scramble(x, w, y, S2 + st, D1 + st, 4))
-            if li == 0 and ci < len(tdah):
-                tc = tdah[ci]
-                b.append(seg(D1 + st, T, NAME.d(tc, size, tdah_x, y), ACC))
-                tdah_x += NAME.width(tc, size) + ls * size
-            x += w + ls * size
-    # under TDAH, a small mono caption so the joke lands
-    b.append(seg(D1 + .4, T, MONO_B.d("MODE: HYPERFOCUS  /  7,036 CONTRIBUTIONS IN 2026", 14, 64, 262, .14), INK2))
+def sheet(w, h, r=18, fill=PAPER):
+    return f'<rect width="{w}" height="{h}" rx="{r}" fill="{fill}"/>'
 
-    # rotating roles (the portfolio's list)
-    roles = ["AI R&D engineer", "founder, six times over", "footwear designer", "industrial CAD",
-             "math researcher", "electronics engineer", "digital florist", "storyteller"]
-    n, step = len(roles), 2.4
-    T = n * step
-    b.append(P(MONO, ">", 26, 62, 438, ACC))
-    for i, r in enumerate(roles):
-        t0, t1 = i * step / T, (i + 1) * step / T
-        e = 0.25 / T
-        kt = f"0;{max(t0,0):.4f};{t0+e:.4f};{t1-e:.4f};{t1:.4f};1"
-        if i == 0:
-            kt = f"0;0.0001;{e:.4f};{t1-e:.4f};{t1:.4f};1"
-        w = SANS_L.width(r, 34)
-        b.append(f'<g opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="{kt}" dur="{T}s" begin="2.6s" repeatCount="indefinite"/>'
-                 f'{P(SANS_L, r, 34, 96, 440, INK)}'
-                 f'<rect x="{96+w+8:.1f}" y="412" width="3" height="34" fill="{ACC}">'
-                 f'<animate attributeName="opacity" values="1;0;1" dur="1s" repeatCount="indefinite"/></rect></g>')
 
-    tag = ["Ex-footwear designer for big brands, self-taught in AI since 2020.",
-           "I build the tools my research needs, and measure them until they stop lying."]
-    for i, line in enumerate(tag):
-        b.append(f'<g opacity="0">{fade_up(2.4 + i*.15)}{P(SANS, line, 19, 62, 500 + i*30, INK2)}</g>')
+def draw(x1, y1, x2, y2, color, begin=.3, dur=1.2, sw=1.5):
+    """A line that draws itself in, like the portfolio's outlines."""
+    return (f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{color}" stroke-width="{sw}" pathLength="1" '
+            f'stroke-dasharray="1" stroke-dashoffset="1"><animate attributeName="stroke-dashoffset" from="1" to="0" begin="{begin:.2f}s" '
+            f'dur="{dur}s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".4 0 .2 1"/></line>')
 
-    # ASCII portrait, cycling the portfolio's three frames (rasterised: exact on every machine)
-    import base64 as _b64
-    from ascii_raster import white as _white
-    imgs = [_white(f, 600)[0] for f in ["portrait-ascii.txt", "portrait-ascii-2.txt", "portrait-ascii-3.txt"]]
-    b.append('<g clip-path="url(#pclip)">')
-    F, fd = len(imgs), 5.0
-    iw = 500 * 600 / 728
-    for k, im in enumerate(imgs):
-        a, z = k / F, (k + 1) / F
-        if k == 0:
-            anim = f'values="1;1;0;0;1;1" keyTimes="0;{z-.04:.3f};{z:.3f};{1-.04:.3f};{1-.0001:.4f};1"'
-        else:
-            anim = f'values="0;0;1;1;0;0" keyTimes="0;{a-.04:.3f};{a:.3f};{z-.04:.3f};{z:.3f};1"'
-        b.append(f'<image href="data:image/webp;base64,{_b64.b64encode(im).decode()}" x="{790 + (430 - iw) / 2:.1f}" y="58" width="{iw:.1f}" height="500" '
-                 f'opacity="{1 if k == 0 else 0}"><animate attributeName="opacity" {anim} dur="{F*fd}s" repeatCount="indefinite"/></image>')
-    b.append('</g>')
-    b.append(P(MONO, "FIG. 01 — THE FOUNDER, ASCII", 10, 1214, 578, INK3, .12, "end"))
 
-    # marquee ticker
-    items = ["7,036 CONTRIBUTIONS IN 2026", "298 IN A SINGLE DAY", "NEURIPS 2026 REALPDE: 1ST, TRACK 1",
-             "KAGGLE SILVER: TOP 2.4%", "24 NEW OEIS TERMS, MACHINE-PROVED", "6 VENTURES IN FLIGHT", "49 REPOSITORIES"]
-    segs, x = [], 0.0
-    for it in items:
-        segs.append(P(MONO_B, it, 13, x, 0, INK, .1))
-        x += MONO_B.width(it, 13, .1) + 26
-        segs.append(f'<rect x="{x-4:.1f}" y="-9" width="7" height="7" transform="rotate(45 {x-0.5:.1f} -5.5)" fill="{ACC}"/>')
-        x += 26
-    L = x
-    strip = "".join(segs)
-    b.append(f'<g clip-path="url(#hclip)"><rect y="{H-44}" width="{W}" height="44" fill="#141416"/><line x1="0" x2="{W}" y1="{H-44}" y2="{H-44}" stroke="{LINE}"/>'
-             f'<g transform="translate(0 {H-17})"><g>{strip}<g transform="translate({L:.1f} 0)">{strip}</g>'
-             f'<animateTransform attributeName="transform" type="translate" from="0 0" to="{-L:.1f} 0" dur="{L/45:.1f}s" repeatCount="indefinite"/></g></g></g>')
-    save("hero.svg", W, H, "".join(b), "Hadrien Lonjaret — founder, AI R&D")
+def pulse_dot(cx, cy, color, r=4):
+    return (f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r}" fill="{color}"/>'
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r}" fill="none" stroke="{color}" stroke-width="1.5">'
+            f'<animate attributeName="r" values="{r};{r+6}" dur="2.4s" repeatCount="indefinite"/>'
+            f'<animate attributeName="opacity" values=".55;0" dur="2.4s" repeatCount="indefinite"/></circle>')
+
+
+def pill(x, y, text, color, bg=PAPER):
+    """Status pill: white capsule, coloured dot, mono caps (portfolio .status)."""
+    w = MONO_B.width(text, 10.5, .1) + 36
+    return (f'<rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="26" rx="13" fill="{bg}"/>' + pulse_dot(x + 14, y + 13, color, 3.5)
+            + P(MONO_B, text, 10.5, x + 26, y + 17, INK, .1)), w
+
+
+def tile(x, y, s, color, logo, pad, recolor=None, r=16):
+    """Logo tile: the project's colour at 8 % on white, thin tinted border (portfolio .tile-logo)."""
+    return (f'<rect x="{x}" y="{y}" width="{s}" height="{s}" rx="{r}" fill="{mix(color, .08)}" stroke="{mix(color, .16, LINE)}"/>'
+            f'<image href="{logo_uri(logo, recolor)}" x="{x+pad}" y="{y+pad}" width="{s-2*pad}" height="{s-2*pad}" preserveAspectRatio="xMidYMid meet"/>')
 
 
 # ═══ LINK BUTTONS ══════════════════════════════════════════════════════
 ICONS = {
-    "linkedin": '<rect x="0" y="0" width="22" height="22" rx="4" fill="#0A66C2"/><rect x="4.5" y="8.5" width="3" height="9" fill="#fff"/><circle cx="6" cy="5.6" r="1.8" fill="#fff"/><path d="M10 8.5h2.9v1.3c.5-.9 1.6-1.5 3-1.5 2.4 0 3.1 1.5 3.1 3.8v5.4h-3v-4.8c0-1.1-.2-2-1.4-2s-1.6.9-1.6 2v4.8H10z" fill="#fff"/>',
-    "kaggle": '<rect x="0" y="0" width="22" height="22" rx="4" fill="#20BEFF"/><path d="M6.5 4v14M7 12.5 14.5 5M8.6 10.8 15 18" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none"/>',
-    "mail": '<rect x="0" y="0" width="22" height="22" rx="4" fill="#6D4AFF"/><rect x="4" y="6.5" width="14" height="10" rx="1.6" fill="none" stroke="#fff" stroke-width="1.7"/><path d="m4.6 7.4 6.4 5 6.4-5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/>',
-    "github": f'<rect x="0" y="0" width="22" height="22" rx="4" fill="{ACC}"/><path d="M6 15.5 11 6l5 9.5M7.8 12.2h6.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    "linkedin": '<rect x="0" y="0" width="22" height="22" rx="5" fill="#0A66C2"/><rect x="4.5" y="8.5" width="3" height="9" fill="#fff"/><circle cx="6" cy="5.6" r="1.8" fill="#fff"/><path d="M10 8.5h2.9v1.3c.5-.9 1.6-1.5 3-1.5 2.4 0 3.1 1.5 3.1 3.8v5.4h-3v-4.8c0-1.1-.2-2-1.4-2s-1.6.9-1.6 2v4.8H10z" fill="#fff"/>',
+    "kaggle": '<rect x="0" y="0" width="22" height="22" rx="5" fill="#20BEFF"/><path d="M6.5 4v14M7 12.5 14.5 5M8.6 10.8 15 18" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none"/>',
+    "mail": '<rect x="0" y="0" width="22" height="22" rx="5" fill="#6D4AFF"/><rect x="4" y="6.5" width="14" height="10" rx="1.6" fill="none" stroke="#fff" stroke-width="1.7"/><path d="m4.6 7.4 6.4 5 6.4-5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/>',
 }
 
 
-def button(name, icon, label, sub, w=300):
-    H = 64
-    b = [frame(w, H, 16, CARD), comet(w, H, ACC, 16, 9, -(sum(map(ord, name)) % 9)),
-         f'<g transform="translate(20 21)">{ICONS[icon]}</g>',
-         P(SANS, label, 16, 56, 30, INK), P(MONO, sub, 11, 56, 48, INK2, .08), arrow(w - 40, 32, ACC)]
+def button(name, icon, label, sub, w=410):
+    H = 72
+    b = [sheet(w, H, 14), f'<g transform="translate(24 25)">{ICONS[icon]}</g>',
+         P(SANS, label, 17, 62, 33, INK), P(MONO, sub, 11, 62, 52, INK2, .08)]
+    # arrow slides right, like the portfolio's "more →"
+    b.append(f'<g>{arrow(w - 48, 36, ACC)}<animateTransform attributeName="transform" type="translate" values="0 0;5 0;0 0" dur="2.2s" '
+             f'begin="{(sum(map(ord, name)) % 7) * .3:.1f}s" repeatCount="indefinite"/></g>')
     save(f"btn-{name}.svg", w, H, "".join(b), label)
 
 
-# ═══ METRICS ═══════════════════════════════════════════════════════════
+# ═══ METRICS (portfolio .hero-stats) ═══════════════════════════════════
 def odometer(text, font, size, x, y, color, begin, cid):
     """Digits spin into place; other characters stay put."""
     lh = size * 1.15
@@ -316,111 +223,96 @@ def odometer(text, font, size, x, y, color, begin, cid):
     return "".join(out)
 
 
-def metrics():
-    W, H = 1280, 190
-    data = [("7,036", "CONTRIBUTIONS", "IN 2026"), ("298", "IN A SINGLE DAY", "SEP 21, 2026"),
-            ("49", "REPOSITORIES", "PUBLIC + PRIVATE"), ("6", "VENTURES", "IN FLIGHT"),
-            ("#1", "NEURIPS 2026", "REALPDE, TRACK 1"), ("24", "OEIS TERMS", "MACHINE-PROVED")]
+def metrics(data):
+    W, H = 1280, 196
     tw = W / len(data)
-    b = [frame(W, H, 22, CARD), grid(W, H, 24, op=.03, pid="mg"), comet(W, H, ACC, 22, 12)]
+    b = [sheet(W, H, 18)]
     for i, (num, l1, l2) in enumerate(data):
-        x = i * tw + 30
+        x = i * tw + 32
         if i:
-            b.append(f'<line x1="{i*tw:.0f}" x2="{i*tw:.0f}" y1="34" y2="{H-34}" stroke="{LINE}"/>')
-        b.append(f'<rect x="{x}" y="38" width="0" height="3" fill="{ACC}"><animate attributeName="width" from="0" to="28" begin="{.2+i*.1}s" dur=".6s" fill="freeze"/></rect>')
-        b.append(odometer(num, SERIF, 58, x, 112, INK, .3 + i * .12, f"od{i}"))
-        b.append(f'<g opacity="0">{fade_up(.9 + i*.1, .6, 8)}{P(MONO_B, l1, 11.5, x, 142, INK, .1)}{P(MONO, l2, 11, x, 160, INK2, .1)}</g>')
-    save("metrics.svg", W, H, "".join(b), "7,036 contributions in 2026, 298 in a single day, 49 repositories, 6 ventures, 1st NeurIPS 2026 RealPDE Track 1, 24 OEIS terms")
+            b.append(f'<line x1="{i*tw:.0f}" x2="{i*tw:.0f}" y1="36" y2="{H-36}" stroke="{LINE}"/>')
+        b.append(draw(x, 42, x + 12, 42, ACC, .2 + i * .1, .5, 2))
+        b.append(odometer(num, SERIF, 52, x, 108, INK, .3 + i * .12, f"od{i}"))
+        b.append(f'<g opacity="0">{fade_up(.9 + i*.1, .6, 8)}{P(SANS, l1, 15, x, 138, INK2)}{P(MONO, l2.upper(), 10.5, x, 158, INK3, .1)}</g>')
+    save("metrics.svg", W, H, "".join(b), ", ".join(f"{n} {a} {c}" for n, a, c in data))
 
 
-# ═══ SECTION HEADERS ═══════════════════════════════════════════════════
+# ═══ SECTION HEADERS (portfolio .block-head) ═══════════════════════════
 def header(num, title, right, name):
-    W, H = 1280, 96
-    tw = SERIF_S.width(title, 40)
-    x0 = 70 + tw + 26
-    rw = MONO.width(right, 12, .12)
-    b = [P(MONO_B, num, 14, 0, 58, ACC, .1),
-         f'<g opacity="0">{fade_up(.1, .7, 10)}{P(SERIF_S, title, 40, 44, 64, INK)}</g>',
-         f'<line x1="{x0:.0f}" x2="{W - rw - 24:.0f}" y1="52" y2="52" stroke="{LINE}" stroke-width="1.5" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1">'
-         f'<animate attributeName="stroke-dashoffset" from="1" to="0" begin=".4s" dur="1.4s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".3 .7 .2 1"/></line>',
-         f'<circle cy="52" r="3.5" fill="{ACC}"><animate attributeName="cx" values="{x0:.0f};{W - rw - 24:.0f}" begin=".4s" dur="1.4s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".3 .7 .2 1"/></circle>',
-         P(MONO, right, 12, W, 57, INK2, .12, "end")]
-    save(f"h-{name}.svg", W, H, "".join(b), title)
+    W, H = 1280, 112
+    tw = SERIF_S.width(title, 44)
+    x0 = 32 + MONO.width(num, 13) + 14 + tw + 28
+    rw = MONO.width(right, 11.5, .1)
+    x1 = W - 32 - rw - 24
+    b = [sheet(W, H, 18), P(MONO, num, 13, 32, 46, INK2),
+         f'<g opacity="0">{fade_up(.1, .7, 10)}{P(SERIF_S, title, 44, 32 + MONO.width(num, 13) + 14, 72, INK)}</g>',
+         draw(x0, 58, x1, 58, LINE, .4, 1.4),
+         f'<circle cy="58" r="3.5" fill="{ACC}"><animate attributeName="cx" values="{x0:.0f};{x1:.0f}" begin=".4s" dur="1.4s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".4 0 .2 1"/></circle>',
+         P(MONO, right, 11.5, W - 32, 62, INK2, .1, "end")]
+    save(f"h-{name}.svg", W, H, "".join(b), f"{num} — {title}")
 
 
-# ═══ VENTURE CARDS ═════════════════════════════════════════════════════
-def venture(slug, name, logo, color, status, role, line, stats, link_label, recolor=None, logo_bg="#1b1b1f", pad=14):
-    W, H = 630, 360
-    b = [frame(W, H, 22, CARD),
-         f'<defs><radialGradient id="cg-{slug}" cx="100%" cy="0%" r="80%"><stop offset="0" stop-color="{color}" stop-opacity=".22"/>'
+# ═══ VENTURE CARDS (portfolio .card : tinted visual, then the body) ════
+STATUT = {"en-cours": "IN PROGRESS", "pause": "PAUSED", "projet": "PROJECT", "termine": "DONE"}
+
+
+def venture(slug, name, logo, color, statut, role, line, stats, link_label, recolor=None, pad=0, logo_h=104):
+    W, H, V = 630, 420, 176
+    b = [f'<defs><clipPath id="vc-{slug}"><rect width="{W}" height="{H}" rx="18"/></clipPath>'
+         f'<radialGradient id="vg-{slug}" cx="70%" cy="30%" r="60%"><stop offset="0" stop-color="{color}" stop-opacity=".18"/>'
          f'<stop offset="1" stop-color="{color}" stop-opacity="0"/></radialGradient></defs>',
-         f'<rect x="1" y="1" width="{W-2}" height="{H-2}" rx="22" fill="url(#cg-{slug})"/>',
-         comet(W, H, color, 22, 8, -(sum(map(ord, slug)) % 8))]
-    # logo tile
-    b.append(f'<g opacity="0">{fade_up(.1, .6, 10)}<rect x="32" y="32" width="84" height="84" rx="20" fill="{logo_bg}" stroke="{LINE}"/>'
-             f'<image href="{logo_uri(logo, recolor)}" x="{32+pad}" y="{32+pad}" width="{84-2*pad}" height="{84-2*pad}" preserveAspectRatio="xMidYMid meet"/></g>')
-    # status pill
-    sw = MONO_B.width(status, 10.5, .12) + 40
-    b.append(f'<rect x="{W-32-sw:.1f}" y="40" width="{sw:.1f}" height="28" rx="14" fill="{CARD2}" stroke="{LINE}"/>'
-             f'<circle cx="{W-32-sw+16:.1f}" cy="54" r="4" fill="{color}"><animate attributeName="r" values="4;6;4" dur="1.8s" repeatCount="indefinite"/>'
-             f'<animate attributeName="opacity" values="1;.4;1" dur="1.8s" repeatCount="indefinite"/></circle>'
-             + P(MONO_B, status, 10.5, W - 32 - sw + 28, 58, INK, .12))
-    b.append(f'<g opacity="0">{fade_up(.2, .7, 10)}{P(SERIF_S, name, 40, 136, 80, INK)}{P(MONO, role.upper(), 11, 137, 106, INK2, .1)}</g>')
-    for i, ln in enumerate(SANS.wrap(line, 19, W - 64)[:2]):
-        b.append(f'<g opacity="0">{fade_up(.35 + i*.08, .7, 8)}{P(SANS, ln, 19, 32, 168 + i*28, INK)}</g>')
-    # stats
+         sheet(W, H, 18, PAPER2),
+         f'<g clip-path="url(#vc-{slug})"><rect width="{W}" height="{V}" fill="{mix(color, .07, PAPER2)}"/><rect width="{W}" height="{V}" fill="url(#vg-{slug})"/></g>',
+         f'<line x1="0" x2="{W}" y1="{V}" y2="{V}" stroke="{mix(color, .18, LINE)}"/>']
+    lw = logo_h
+    b.append(f'<g opacity="0">{fade_up(.1, .8, 12)}<image href="{logo_uri(logo, recolor)}" x="{(W-lw)/2+pad:.1f}" y="{(V-lw)/2:.1f}" width="{lw}" height="{lw}" preserveAspectRatio="xMidYMid meet"/></g>')
+    pl, pw = pill(32, V + 26, STATUT[statut], color)
+    b.append(pl + P(MONO, role, 11, 32 + pw + 12, V + 43, INK2, .04))
+    b.append(f'<g opacity="0">{fade_up(.2, .7, 10)}{P(SERIF_S, name, 36, 32, V + 92, INK)}</g>')
+    for i, ln in enumerate(SANS.wrap(line, 16.5, W - 64)[:2]):
+        b.append(f'<g opacity="0">{fade_up(.3 + i*.08, .7, 8)}{P(SANS, ln, 16.5, 32, V + 122 + i*24, INK2)}</g>')
     cw = (W - 64) / len(stats)
     for i, (v, lab) in enumerate(stats):
         x = 32 + i * cw
-        b.append(f'<line x1="{x:.1f}" x2="{x + cw - 18:.1f}" y1="238" y2="238" stroke="{LINE}"/>'
-                 f'<line x1="{x:.1f}" x2="{x + cw - 18:.1f}" y1="238" y2="238" stroke="{color}" stroke-width="2" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1">'
-                 f'<animate attributeName="stroke-dashoffset" from="1" to="0" begin="{.5+i*.15}s" dur="1.1s" fill="freeze"/></line>')
-        b.append(f'<g opacity="0">{fade_up(.6 + i*.15, .7, 8)}{P(SERIF_S, v, 30, x, 280, color if i == 0 else INK)}')
-        for j, ll in enumerate(MONO.wrap(lab.upper(), 10.5, cw - 22)[:2]):
-            b.append(P(MONO, ll, 10.5, x, 302 + j * 15, INK2, .06))
+        b.append(f'<g opacity="0">{fade_up(.5 + i*.12, .7, 8)}{P(SERIF_S, v, 26, x, H - 52, color if i == 0 else INK)}')
+        for j, ll in enumerate(MONO.wrap(lab.upper(), 9.5, cw - 18)[:2]):
+            b.append(P(MONO, ll, 9.5, x, H - 32 + j * 13, INK2, .06))
         b.append("</g>")
-    b.append(P(MONO, link_label, 11, W - 58, H - 22, INK2, .1, "end") + arrow(W - 50, H - 26, color, .8))
+    lw2 = SANS.width(link_label, 13)
+    b.append(f'{P(SANS, link_label, 13, W - 60 - lw2, V + 43, color)}<g>{arrow(W - 52, V + 38, color, .8)}'
+             f'<animateTransform attributeName="transform" type="translate" values="0 0;5 0;0 0" dur="2.4s" repeatCount="indefinite"/></g>')
     save(f"v-{slug}.svg", W, H, "".join(b), f"{name} — {line}")
 
 
 def next_up():
-    W, H = 1280, 150
-    items = [("tenerium.svg", "Tenerium", "CAD for footwear design", "DEC 2026", "#5E5CE6", None, 10),
-             ("sillylittlerobots.webp", "Silly Little Robots", "Funny gadget robots, build-your-own", "CONCEPT", "#B98BEF", None, 4),
-             ("strawbelai.webp", "Strawbelai", "Breeding a black, sweet & tart strawberry", "BREEDING", "#d23a4e", None, 4)]
-    b = [frame(W, H, 22, CARD), P(MONO_B, "NEXT UP", 11, 32, 34, ACC, .16)]
+    W, H = 1280, 164
+    items = [("tenerium.svg", "Tenerium", "CAD software for footwear industrial design", "FROM DEC. 2026", "#5E5CE6", 12),
+             ("sillylittlerobots.webp", "Silly Little Robots", "Funny little gadget robots, to build yourself", "PROJECT", "#B98BEF", 6),
+             ("strawbelai.webp", "Strawbelai", "Breeding a black, sweet and tart strawberry", "BREEDING", "#111111", 6)]
+    b = [sheet(W, H, 18), pulse_dot(38, 36, ACC, 3.5), P(MONO_B, "NEXT UP", 11, 50, 40, INK2, .14)]
     cw = (W - 64) / 3
-    for i, (lg, n, d, st, c, rc, pad) in enumerate(items):
+    for i, (lg, n, d, st, c, pad) in enumerate(items):
         x = 32 + i * cw
-        b.append(f'<g opacity="0">{fade_up(.2 + i*.15, .7, 10)}<rect x="{x}" y="52" width="70" height="70" rx="16" fill="#f4f1ea"/>'
-                 f'<image href="{logo_uri(lg, rc)}" x="{x+pad}" y="{52+pad}" width="{70-2*pad}" height="{70-2*pad}" preserveAspectRatio="xMidYMid meet"/>'
-                 f'{P(SERIF_S, n, 24, x+88, 80, INK)}{P(SANS, d, 14, x+88, 102, INK2)}'
-                 f'<circle cx="{x+92}" cy="117" r="3" fill="{c}"/>{P(MONO_B, st, 10, x+101, 121, INK, .12)}</g>')
+        b.append(f'<g opacity="0">{fade_up(.2 + i*.15, .7, 10)}{tile(x, 62, 72, c, lg, pad)}'
+                 f'{P(SERIF_S, n, 24, x+90, 88, INK)}{P(SANS, d, 13.5, x+90, 110, INK2)}'
+                 f'<circle cx="{x+94}" cy="127" r="3" fill="{c}"/>{P(MONO_B, st, 10, x+103, 131, INK, .1)}</g>')
     save("next-up.svg", W, H, "".join(b), "Next up: Tenerium, Silly Little Robots, Strawbelai")
 
 
 # ═══ SCOREBOARD ════════════════════════════════════════════════════════
-def medal(cx, cy, tone, label):
-    c = {"gold": ("#f5c451", "#a87412"), "silver": ("#d9dde3", "#7b818a"), "bronze": ("#d08a4f", "#7a4419"), "proof": ("#7f9cf5", "#33449a")}[tone]
-    return (f'<g><path d="M{cx-14} {cy-44}l8 22h12l8-22z" fill="{c[1]}"/>'
-            f'<circle cx="{cx}" cy="{cy}" r="27" fill="{c[0]}"/><circle cx="{cx}" cy="{cy}" r="21" fill="none" stroke="{c[1]}" stroke-width="2" stroke-dasharray="2 3"/>'
-            f'{P(SERIF_S, label, 22, cx, cy + 8, c[1], 0, "middle")}'
-            f'<circle cx="{cx}" cy="{cy}" r="27" fill="#fff" opacity="0"><animate attributeName="opacity" values="0;.35;0" dur="3.5s" begin="1s" repeatCount="indefinite"/></circle></g>')
-
-
-def score(slug, tone, mlabel, rank, of, title, detail, frac, bar_label, link):
-    W, H = 1280, 132
-    b = [frame(W, H, 20, CARD), medal(72, 74, tone, mlabel),
-         f'<g opacity="0">{fade_up(.1)}{P(SERIF, rank, 54, 130, 86, INK)}{P(MONO, of, 12, 132 + SERIF.width(rank, 54) + 10, 86, INK2, .08)}</g>',
-         f'<g opacity="0">{fade_up(.25)}{P(SANS, title, 20, 440, 60, INK)}{P(MONO, detail, 11.5, 440, 86, INK2, .06)}</g>']
-    bx, bw = 960, 260
-    b.append(f'<rect x="{bx}" y="56" width="{bw}" height="8" rx="4" fill="{CARD2}" stroke="{LINE}"/>'
-             f'<rect x="{bx}" y="56" width="0" height="8" rx="4" fill="{ACC}"><animate attributeName="width" from="0" to="{bw*frac:.1f}" begin=".4s" dur="1.6s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".2 .8 .2 1"/></rect>'
-             + P(MONO_B, bar_label, 10.5, bx, 90, INK, .1) + P(MONO, link, 10.5, bx + bw, 90, INK2, .1, "end"))
+def score(slug, color, logo, pad, rank, of, title, detail, frac, bar_label, link, recolor=None):
+    W, H = 1280, 128
+    b = [sheet(W, H, 18), f'<g opacity="0">{fade_up(.05)}{tile(28, 24, 80, color, logo, pad, recolor, 18)}</g>',
+         f'<g opacity="0">{fade_up(.1)}{P(SERIF, rank, 50, 134, 82, color)}{P(MONO, of, 11.5, 136 + SERIF.width(rank, 50) + 10, 82, INK2, .08)}</g>',
+         f'<g opacity="0">{fade_up(.25)}{P(SANS, title, 19, 440, 58, INK)}{P(MONO, detail, 11, 440, 84, INK2, .06)}</g>']
+    bx, bw = 966, 282
+    b.append(f'<rect x="{bx}" y="56" width="{bw}" height="4" rx="2" fill="{LINE}"/>'
+             f'<rect x="{bx}" y="56" width="0" height="4" rx="2" fill="{color}"><animate attributeName="width" from="0" to="{bw*frac:.1f}" begin=".4s" dur="1.6s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".2 .8 .2 1"/></rect>'
+             + P(MONO_B, bar_label, 10.5, bx, 86, INK, .1) + P(MONO, link, 10.5, bx + bw, 86, INK2, .1, "end"))
     save(f"s-{slug}.svg", W, H, "".join(b), f"{title}: {rank} {of}")
 
 
-# ═══ OPERATING SYSTEM (terminal) ═══════════════════════════════════════
+# ═══ OPERATING SYSTEM (portfolio .p-points) ════════════════════════════
 def opsys():
     W = 1280
     rules = [("Ship in parallel, measure in series.", "Many bets at once. Every number traces back to an artifact."),
@@ -428,72 +320,81 @@ def opsys():
              ("Refutations are first-class.", "Killed ideas get logged, so nobody walks a dead end twice."),
              ("Design is the moat.", "Six years as a footwear designer: I draw the brand, the product and the code."),
              ("Offline and private by design.", "Local, air-gapped inference when the data deserves it.")]
-    H = 96 + len(rules) * 76 + 30
-    b = [frame(W, H, 20, "#0d0d0f"), f'<rect x="1" y="1" width="{W-2}" height="46" rx="20" fill="#151518"/><rect x="1" y="30" width="{W-2}" height="17" fill="#151518"/>',
-         f'<line x1="0" x2="{W}" y1="47" y2="47" stroke="{LINE}"/>',
-         '<circle cx="28" cy="24" r="6" fill="#ff5f57"/><circle cx="48" cy="24" r="6" fill="#febc2e"/><circle cx="68" cy="24" r="6" fill="#28c840"/>',
-         P(MONO, "~/hadrien  —  cat operating-system.md", 12, W/2, 28, INK2, .04, "middle")]
+    RH = 82
+    H = 28 + len(rules) * RH + 20
+    b = [sheet(W, H, 18)]
     for i, (t, d) in enumerate(rules):
-        y = 104 + i * 76
-        bg = .4 + i * .45
-        b.append(f'<g opacity="0">{fade_up(bg, .5, 6)}{P(MONO_B, f"0{i+1}", 14, 40, y, ACC, .1)}'
-                 f'{P(SERIF_S, t, 28, 88, y + 2, INK)}{P(SANS, d, 16, 88, y + 30, INK2)}</g>')
-    yc = 104 + len(rules) * 76 - 20
-    b.append(f'<g opacity="0"><animate attributeName="opacity" from="0" to="1" begin="{.4+len(rules)*.45}s" dur=".1s" fill="freeze"/>'
-             f'{P(MONO_B, "$", 14, 40, yc + 14, ACC)}<rect x="60" y="{yc}" width="9" height="18" fill="{INK}"><animate attributeName="opacity" values="1;0;1" dur="1s" repeatCount="indefinite"/></rect></g>')
+        y = 28 + i * RH
+        bg = .2 + i * .25
+        if i:
+            b.append(draw(32, y, W - 32, y, LINE, bg, .9, 1))
+        b.append(f'<g opacity="0">{fade_up(bg, .6, 6)}<rect x="36" y="{y+30}" width="10" height="2" fill="{ACC}"/>'
+                 f'{P(MONO, f"0{i+1}", 12, W - 32, y + 36, INK3, .1, "end")}'
+                 f'{P(SERIF_S, t, 26, 64, y + 40, INK)}{P(SANS, d, 15.5, 64, y + 64, INK2)}</g>')
     save("os.svg", W, H, "".join(b), "Operating system: " + "; ".join(r[0] for r in rules))
 
 
 # ═══ REPO CARDS ════════════════════════════════════════════════════════
 def repo(name, desc, lang, lc, tag):
-    W, H = 410, 190
-    b = [frame(W, H, 18, CARD), comet(W, H, lc, 18, 10, -(sum(map(ord, name)) % 10)),
-         f'<path d="M28 30h12v15H28z" fill="none" stroke="{INK2}" stroke-width="1.6"/><path d="M31 34h6M31 38h6" stroke="{INK2}" stroke-width="1.4"/>',
-         P(MONO_B, name, 15, 52, 43, INK)]
+    W, H = 410, 196
+    b = [sheet(W, H, 18), f'<path d="M28 30h12v15H28z" fill="none" stroke="{INK2}" stroke-width="1.6"/><path d="M31 34h6M31 38h6" stroke="{INK2}" stroke-width="1.4"/>',
+         P(MONO_B, name, 14.5, 52, 43, INK)]
     for i, ln in enumerate(SANS.wrap(desc, 15, W - 56)[:3]):
         b.append(P(SANS, ln, 15, 28, 84 + i * 22, INK2))
-    b.append(f'<circle cx="34" cy="{H-30}" r="6" fill="{lc}"/>' + P(MONO, lang, 11, 48, H - 26, INK, .06)
-             + P(MONO, tag, 11, W - 28, H - 26, INK2, .08, "end"))
+    tw = MONO.width(tag, 10, .08) + 18
+    b.append(f'<circle cx="34" cy="{H-32}" r="5.5" fill="{lc}"/>' + P(MONO, lang, 11, 48, H - 28, INK, .06)
+             + f'<rect x="{W-28-tw:.1f}" y="{H-45}" width="{tw:.1f}" height="24" rx="6" fill="none" stroke="{LINE}"/>'
+             + P(MONO, tag, 10, W - 28 - tw / 2, H - 29, INK2, .08, "middle"))
     save(f"r-{name}.svg", W, H, "".join(b), f"{name}: {desc}")
 
 
 # ═══ CONTRIBUTION SKYLINE ══════════════════════════════════════════════
-def skyline():
+MOIS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+fdate = lambda d: f"{MOIS[int(d[5:7]) - 1]} {int(d[8:10])}, {d[:4]}"
+
+
+def calendar():
     cal = json.load(open(os.path.join(HERE, "calendar.json")))["data"]["viewer"]["contributionsCollection"]["contributionCalendar"]
-    weeks = cal["weeks"]
-    total = cal["totalContributions"]
-    W, H = 1280, 500
-    cw, dx, dy = 19.0, 8.0, -7.0          # week step, depth step (oblique projection)
-    ox, oy = 120, 420
-    mx = max(d["contributionCount"] for w in weeks for d in w["contributionDays"])
+    today = __import__("datetime").date.today().isoformat()
+    days = sorted((d for w in cal["weeks"] for d in w["contributionDays"]), key=lambda d: d["date"])
+    past = [d for d in days if d["date"] <= today]
+    peak = max(past, key=lambda d: d["contributionCount"])
+    best = cur = 0
+    for d in past:
+        cur = cur + 1 if d["contributionCount"] else 0
+        best = max(best, cur)
+    return cal, today, peak, best, sum(1 for d in past if d["contributionCount"])
+
+
+def skyline(repos):
+    cal, today, peak, streak, active = calendar()
+    weeks, total = cal["weeks"], cal["totalContributions"]
+    W, H = 1280, 520
+    cw, dx, dy = 19.0, 8.0, -7.0
+    ox, oy = 120, 440
+    mx = peak["contributionCount"]
     bars = []
-    peak = None
     for wi, w in enumerate(weeks):
         for d in w["contributionDays"]:
-            bars.append((wi, d["weekday"], d["contributionCount"], d["date"]))
-            if d["contributionCount"] == mx:
-                peak = (wi, d["weekday"], d["date"])
+            if d["date"] <= today:
+                bars.append((wi, d["weekday"], d["contributionCount"], d["date"]))
     bars.sort(key=lambda t: (-t[1], t[0]))
-    b = [f'<rect width="{W}" height="{H}" rx="22" fill="{BG}"/>', grid(W, H, 28, op=.03, pid="sg"),
-         '<defs><linearGradient id="top" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#7a2a10"/><stop offset="1" stop-color="#ffb08a"/></linearGradient></defs>',
-         f'<rect x=".5" y=".5" width="{W-1}" height="{H-1}" rx="22" fill="none" stroke="{LINE}"/>',
-         P(MONO_B, "FIG. 02 — 2026, ONE BAR PER DAY", 11, 40, 50, ACC, .14),
-         odometer(f"{total:,}", SERIF, 64, 40, 128, INK, .2, "skod"),
-         P(MONO, "CONTRIBUTIONS SINCE JAN 1", 11, 42, 154, INK2, .1)]
-    fw, bw = cw * 0.78, dx * 0.82            # bar footprint
-    s, bd = 0.0, 0.0
+    b = [sheet(W, H, 18), P(MONO, "FIG. 02 — 2026, ONE BAR PER DAY", 11, 40, 52, INK2, .12),
+         odometer(f"{total:,}", SERIF, 64, 40, 130, INK, .2, "skod"),
+         P(MONO, "CONTRIBUTIONS SINCE JAN 1", 10.5, 42, 156, INK2, .1)]
+    fw, bw = cw * 0.78, dx * 0.82
+    bdy = dy * 0.82
+    pk = None
     for wi, wd, c, date in bars:
         x0 = ox + wi * cw + wd * dx
         y0 = oy + wd * dy
         if c == 0:
-            b.append(f'<path d="M{x0:.1f} {y0:.1f}h{fw:.1f}l{bw:.1f} {dy*0.82:.1f}h{-fw:.1f}z" fill="#1d1d21"/>')
+            b.append(f'<path d="M{x0:.1f} {y0:.1f}h{fw:.1f}l{bw:.1f} {bdy:.1f}h{-fw:.1f}z" fill="{LINE}"/>')
             continue
-        h = 6 + 230 * math.sqrt(c / mx)
-        t = c / mx
-        front = f"rgb({int(120+120*t)},{int(40+50*t)},{int(16+20*t)})"
-        side = f"rgb({int(80+90*t)},{int(26+34*t)},{int(10+14*t)})"
-        topc = f"rgb({int(200+55*t)},{int(110+80*t)},{int(60+90*t)})"
-        bdy = dy * 0.82
+        h = 5 + 236 * math.sqrt(c / mx)
+        t = math.sqrt(c / mx)
+        front, side, topc = mix(ACC, .28 + .72 * t), mix(ACC, .28 + .72 * t, "#5a1e06"), mix(ACC, .14 + .4 * t)
+        side = mix(side, .55, mix(ACC, .28 + .72 * t))
         geo = (f'<path d="M{x0:.1f} {y0:.1f}h{fw:.1f}v{-h:.1f}h{-fw:.1f}z" fill="{front}"/>'
                f'<path d="M{x0+fw:.1f} {y0:.1f}l{bw:.1f} {bdy:.1f}v{-h:.1f}l{-bw:.1f} {-bdy:.1f}z" fill="{side}"/>'
                f'<path d="M{x0:.1f} {y0-h:.1f}h{fw:.1f}l{bw:.1f} {bdy:.1f}h{-fw:.1f}z" fill="{topc}"/>')
@@ -501,50 +402,46 @@ def skyline():
         b.append(f'<g transform="translate({x0:.1f} {y0:.1f})"><g transform="scale(1 0)">'
                  f'<animateTransform attributeName="transform" type="scale" from="1 0" to="1 1" begin="{delay:.2f}s" dur="1s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".2 .8 .2 1"/>'
                  f'<g transform="translate({-x0:.1f} {-y0:.1f})">{geo}</g></g></g>')
-    # month labels along the front edge
+        if date == peak["date"]:
+            pk = (x0 + fw / 2, y0 - h)
     seen = set()
     for wi, w in enumerate(weeks):
         m = w["contributionDays"][0]["date"][5:7]
         if m not in seen:
             seen.add(m)
-            lab = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][int(m) - 1]
-            b.append(P(MONO, lab, 10.5, ox + wi * cw, oy + 30, INK3, .1))
-    # peak callout
-    if peak:
-        wi, wd, date = peak
-        px = ox + wi * cw + wd * dx + fw / 2
-        py = oy + wd * dy - (6 + 230) - 8
-        lx, ly = px + 70, py - 26
-        b.append(f'<g opacity="0">{fade_up(2.6, .6, 6)}<path d="M{px:.1f} {py:.1f}L{lx-10:.1f} {ly:.1f}H{lx+150:.1f}" fill="none" stroke="{INK2}" stroke-width="1"/>'
+            b.append(P(MONO, MOIS[int(m) - 1], 10.5, ox + wi * cw, oy + 32, INK3, .1))
+    if pk:
+        px, py = pk[0], pk[1] - 8
+        lx, ly = px - 230, py - 30
+        b.append(f'<g opacity="0">{fade_up(2.8, .6, 6)}<path d="M{px:.1f} {py:.1f}L{lx+170:.1f} {ly:.1f}H{lx:.1f}" fill="none" stroke="{INK2}" stroke-width="1"/>'
                  f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3" fill="{INK}"/>'
-                 f'{P(MONO_B, f"PEAK  {mx} IN ONE DAY", 11, lx, ly - 8, INK, .1)}{P(MONO, "SEP 21, 2026", 10.5, lx, ly + 16, INK2, .1)}</g>')
-    # small legend
-    act = sum(1 for _, _, c, _ in bars if c)
-    leg = [("ACTIVE DAYS", f"{act}"), ("LONGEST STREAK", "28 DAYS"), ("REPOSITORIES", "49")]
+                 f'{P(MONO_B, f"PEAK  {mx} IN ONE DAY", 11, lx, ly - 8, INK, .1)}{P(MONO, fdate(peak["date"]), 10.5, lx, ly + 16, INK2, .1)}</g>')
+    leg = [("ACTIVE DAYS", f"{active}"), ("LONGEST STREAK", f"{streak} DAYS"), ("REPOSITORIES", f"{repos}")]
     for i, (k, v) in enumerate(leg):
-        x = 42 + i * 130
-        b.append(f'<g opacity="0">{fade_up(.6 + i*.1, .6, 6)}{P(SERIF_S, v, 24, x, 204, INK)}{P(MONO, k, 10, x, 224, INK2, .1)}</g>')
+        x = 42 + i * 140
+        b.append(f'<g opacity="0">{fade_up(.6 + i*.1, .6, 6)}{P(SERIF_S, v, 24, x, 206, INK)}{P(MONO, k, 10, x, 226, INK2, .1)}</g>')
     save("skyline.svg", W, H, "".join(b), f"{total} contributions in 2026, peak {mx} in one day")
 
 
-# ═══ FOOTER ════════════════════════════════════════════════════════════
+# ═══ FOOTER (portfolio .contact) ═══════════════════════════════════════
 def footer():
-    W, H = 1280, 200
-    def wave(a, ph, k):
-        pts = [f"{x} {100 + a*math.sin(x/ k + ph):.1f}" for x in range(0, W + 1, 16)]
-        return "M" + " L".join(pts)
-    b = [frame(W, H, 22, BG)]
-    for i, (a, k, op) in enumerate([(26, 90, .5), (18, 60, .3), (34, 130, .2)]):
-        b.append(f'<path fill="none" stroke="{ACC}" stroke-opacity="{op}" stroke-width="1.5" d="{wave(a, 0, k)}">'
-                 f'<animate attributeName="d" dur="{6+i*2}s" repeatCount="indefinite" values="{wave(a,0,k)};{wave(a,math.pi,k)};{wave(a,2*math.pi,k)}"/></path>')
-    b.append(f'<rect x="200" y="54" width="880" height="92" rx="16" fill="{BG}" opacity=".85"/>')
-    b.append(P(SERIF_S, "Open to co-founders, investors and hard problems.", 32, W/2, 100, INK, 0, "middle"))
-    b.append(P(MONO, "CLERMONT-FERRAND, FRANCE  /  BUILDING FOR THE WORLD  /  FR + EN", 11, W/2, 128, INK2, .12, "middle"))
+    W, H = 1280, 210
+    a, c = "Open to co-founders, investors and ", "hard problems."
+    wa, wc = SERIF_S.width(a, 36), SERIF_S.width(c, 36)
+    x = (W - wa - wc) / 2
+    b = [sheet(W, H, 18), f'<g opacity="0">{fade_up(.1, .8, 10)}{P(SERIF_S, a, 36, x, 98, INK)}{P(SERIF_S, c, 36, x + wa, 98, ACC)}</g>',
+         draw(x + wa, 112, x + wa + wc, 112, ACC, .9, .9, 2),
+         P(MONO, "CLERMONT-FERRAND, FRANCE  /  BUILDING FOR THE WORLD  /  FR + EN", 11, W / 2, 150, INK2, .12, "middle")]
     save("footer.svg", W, H, "".join(b), "Open to co-founders, investors and hard problems.")
 
 
 if __name__ == "__main__":
-    hero(); metrics()
+    REPOS = 49
+    cal, today, peak, streak, active = calendar()
+    total = cal["totalContributions"]
+    metrics([(f"{total:,}", "contributions", "in 2026"), (str(peak["contributionCount"]), "in a single day", fdate(peak["date"])),
+             (str(REPOS), "repositories", "public + private"), ("6", "ventures", "in flight"),
+             ("1st", "NeurIPS 2026 RealPDE", "track 1"), ("24", "new OEIS terms", "machine-proved")])
     button("linkedin", "linkedin", "LinkedIn", "HADRIEN LONJARET")
     button("kaggle", "kaggle", "Kaggle", "AGENT33")
     button("email", "mail", "Email", "PROTON MAIL")
@@ -554,32 +451,33 @@ if __name__ == "__main__":
     header("04", "Open research", "PUBLIC REPOSITORIES", "research")
     header("05", "Output", "ONE YEAR, EVERY DAY COUNTED", "output")
     header("06", "Stack", "WHAT IT IS BUILT WITH", "stack")
-    venture("framework", "FRAMEWORK", "framework.svg", "#F48037", "PRE-ALPHA", "Co-founder · dev, management, CFO",
+    # ventures : the portfolio's sheets (data/projets.mjs : couleur, logo, statut, role, accroche, chiffres)
+    venture("framework", "FRAMEWORK", "framework.svg", "#F48037", "en-cours", "Co-founder · development, management, CFO",
             "Design, test and build a bike frame, from first sketch to factory.",
-            [("172", "forks in the catalogue"), ("ISO 4210-6", "fatigue cases + FEA"), ("4", "workspaces, one app")], "PREVIEW")
-    venture("tesselle", "Tesselle", "tesselle-white.svg", "#6fb394", "IN DEVELOPMENT", "Founder · design and engineering",
+            [("Upcoming", "beta"), ("172", "forks in the catalogue"), ("5", "app languages, upcoming")], "Preview")
+    venture("tesselle", "Tesselle", "tesselle.svg", "#4E7D68", "en-cours", "Founder · design and engineering",
             "A modular living surface: the function follows the tile.",
-            [("500 mm", "grid"), ("48 V", "safe low voltage"), ("4", "circuit boards designed")], "PREVIEW", pad=16)
-    venture("maliciousmusic", "Malicious Music", "maliciousmusic-white.svg", "#c46bb3", "IN DEVELOPMENT", "Founder · research and development",
+            [("500 mm", "grid"), ("48 V", "safe low voltage"), ("4", "circuit boards designed")], "Preview", logo_h=118)
+    venture("maliciousmusic", "Malicious Music", "maliciousmusic-violet.svg", "#692D5D", "en-cours", "Founder · research and development",
             "Audioware: rebuild a track instead of cutting it apart.",
-            [("0.91", "note F1 on unseen mixes"), ("96 %", "hits found, within 1 ms"), ("221", "automated tests")], "PREVIEW", pad=10)
-    venture("otto", "Otto", "otto.svg", "#7DBE3C", "IN RESEARCH", "Solo research",
+            [("0.91", "note F1 on unseen mixes"), ("96 %", "hits found, within 1 ms"), ("221", "automated tests")], "Preview")
+    venture("otto", "Otto", "otto.svg", "#7DBE3C", "en-cours", "Solo research",
             "Artificial life from almost nothing.",
-            [("100 %", "runs replayed byte for byte"), ("327", "trajectories regenerated"), ("7", "Rust crates")], "SITE")
-    venture("belai", "Belai's Garden", "belai-oeillet.svg", "#e03a52", "IN DEVELOPMENT", "Founder · illustration and development",
+            [("100 %", "runs replayed byte for byte"), ("327", "trajectories regenerated"), ("7", "Rust crates")], "Site", logo_h=120)
+    venture("belai", "Belai's Garden", "belai-oeillet.svg", "#C8102E", "en-cours", "Founder · illustration and development",
             "Living flowers on screen, from bloom to fade.",
-            [("533", "species drawn"), ("3,771", "colour variants"), ("30 days", "for a bouquet to fade")], "PREVIEW", logo_bg="#f4f1ea", pad=10)
-    venture("aegaeon", "AEGAEON", "aegaeon.svg", "#5B8DEF", "RESEARCH · PAUSED", "Solo research and engineering",
+            [("533", "species drawn"), ("3,771", "colour variants"), ("30 days", "for a bouquet to fade")], "Preview")
+    venture("aegaeon", "AEGAEON", "aegaeon.svg", "#5B8DEF", "pause", "Solo research and engineering",
             "A language model may propose. Only an exact checker may admit.",
-            [("24", "new OEIS terms, certified"), ("47,319", "Metamath proofs re-checked"), ("62 to 9", "minutes, longest re-check")], "REPO", recolor="#f4f4f2", pad=14)
+            [("24", "new OEIS terms, certified"), ("47,319", "Metamath proofs re-checked"), ("62 to 9 min", "longest proof re-check")], "Repo", recolor="#5B8DEF", logo_h=96)
     next_up()
-    score("realpde", "gold", "1", "1st", "TRACK 1, PHASE 1", "NeurIPS 2026 — RealPDE Challenge",
+    score("realpde", "#2F7FD1", "realpde.svg", 12, "1st", "TRACK 1, PHASE 1", "NeurIPS 2026 — RealPDE Challenge",
           "SIM2REAL WAKE FORECASTING  ·  4TH IN TRACK 2", 1.0, "1ST PLACE", "REPO")
-    score("ptcg", "silver", "AG", "160th", "/ 6,807", "Kaggle — PTCG AI Battle Challenge",
+    score("ptcg", "#E3B23C", "pokemon-tcg-pocket.webp", 10, "160th", "/ 6,807", "Kaggle — PTCG AI Battle Challenge",
           "IMITATION-TRAINED TRANSFORMER  ·  SILVER MEDAL", 1 - 160/6807, "TOP 2.4 %", "REPO")
-    score("rogii", "bronze", "14", "858th", "/ 6,125", "Kaggle — ROGII Wellbore Geology",
+    score("rogii", "#A0703C", "rogii.webp", 12, "858th", "/ 6,125", "Kaggle — ROGII Wellbore Geology",
           "1-D U-NET, CORRELATION VOLUME, GRU ROLLOUTS", 1 - 858/6125, "TOP 14 %", "REPO")
-    score("oeis", "proof", "24", "24", "NEW TERMS", "OEIS A038372 — a(45) to a(68)",
+    score("oeis", "#4A63C9", "oeis.svg", 14, "24", "NEW TERMS", "OEIS A038372 — a(45) to a(68)",
           "DRAT PROOFS  ·  LEAN 4 KERNEL CHECKS", 1.0, "ALL PROVED", "CERTIFICATES")
     opsys()
     repo("aegaeon-showcase", "Substrate of verified laws: LLM encoders, Lean 4 kernel, DRAT certificates.", "Lean 4", "#5B8DEF", "RESEARCH")
@@ -588,5 +486,5 @@ if __name__ == "__main__":
     repo("A038372-certificates", "New OEIS terms with witness sets, DRAT proofs and Lean 4 checks.", "Lean 4", "#5B8DEF", "MATH")
     repo("pam-trading-bot", "The market as a weighted council of behavioural tribes, voting every 15 s.", "Python", "#3572A5", "QUANT")
     repo("harmonies", "Online board-game adaptation: pure rules engine, bots, Supabase realtime, PWA.", "TypeScript", "#3178C6", "GAME")
-    skyline()
+    skyline(REPOS)
     footer()
