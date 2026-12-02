@@ -20,11 +20,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "assets")
 os.makedirs(OUT, exist_ok=True)
 
-# ── palette : the portfolio's own (lonjarethadrien.com, css/style.css) ──
-# white paper, near-black ink, one burnt-orange accent, one colour per project
-PAPER, PAPER2, LINE = "#ffffff", "#f5f5f4", "#e7e7e5"
-INK, INK2, INK3 = "#111111", "#6b6b6b", "#a3a3a0"
-ACC = "#c2410c"
+# ── palette : the portfolio's (lonjarethadrien.com, css/style.css), turned for GitHub's dark theme ──
+# panels in GitHub's own dark greys and border, the portfolio's paper as ink, its burnt-orange accent lifted to
+# stay readable on dark, one colour per project (dark ones lifted the same way, see lift)
+PAPER, PAPER2, LINE = "#0d1117", "#151b23", "#262c36"
+INK, INK2, INK3 = "#f2efe9", "#9ea3a9", "#656c76"
+ACC = "#ef6a2e"
 
 
 def ntos(v):
@@ -142,15 +143,23 @@ def arrow(x, y, color, s=1.0):
             f'stroke-width="{1.8*s}" stroke-linecap="round" stroke-linejoin="round"/>')
 
 
-def mix(c, t, base="#ffffff"):
+def mix(c, t, base=None):
     """c over base at opacity t (CSS color-mix in srgb)."""
+    base = base or PAPER
     a = [int(c[i:i + 2], 16) for i in (1, 3, 5)]
     b = [int(base[i:i + 2], 16) for i in (1, 3, 5)]
     return "#" + "".join(f"{round(bb + (aa - bb) * t):02x}" for aa, bb in zip(a, b))
 
 
+def lift(c):
+    """A project colour readable on GitHub's dark panels: dark ones are mixed towards white."""
+    r, g, b = (int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    lum = .2126 * r + .7152 * g + .0722 * b
+    return c if lum >= .5 else mix("#ffffff", min(.75, .5 - lum + .25), c)
+
+
 def sheet(w, h, r=18, fill=PAPER):
-    return f'<rect width="{w}" height="{h}" rx="{r}" fill="{fill}"/>'
+    return f'<rect x=".5" y=".5" width="{w-1}" height="{h-1}" rx="{r}" fill="{fill}" stroke="{LINE}"/>'
 
 
 def draw(x1, y1, x2, y2, color, begin=.3, dur=1.2, sw=1.5):
@@ -176,7 +185,8 @@ def pill(x, y, text, color, bg=PAPER):
 
 def tile(x, y, s, color, logo, pad, recolor=None, r=16):
     """Logo tile: the project's colour at 8 % on white, thin tinted border (portfolio .tile-logo)."""
-    return (f'<rect x="{x}" y="{y}" width="{s}" height="{s}" rx="{r}" fill="{mix(color, .08)}" stroke="{mix(color, .16, LINE)}"/>'
+    color = lift(color)
+    return (f'<rect x="{x}" y="{y}" width="{s}" height="{s}" rx="{r}" fill="{mix(color, .12)}" stroke="{mix(color, .3, LINE)}"/>'
             f'<image href="{logo_uri(logo, recolor)}" x="{x+pad}" y="{y+pad}" width="{s-2*pad}" height="{s-2*pad}" preserveAspectRatio="xMidYMid meet"/>')
 
 
@@ -258,12 +268,13 @@ STATUT = {"en-cours": "IN PROGRESS", "pause": "PAUSED", "projet": "PROJECT", "te
 
 def venture(slug, name, logo, color, statut, role, line, stats, link_label, recolor=None, pad=0, logo_h=104):
     W, H, V = 630, 420, 176
+    color = lift(color)
     b = [f'<defs><clipPath id="vc-{slug}"><rect width="{W}" height="{H}" rx="18"/></clipPath>'
-         f'<radialGradient id="vg-{slug}" cx="70%" cy="30%" r="60%"><stop offset="0" stop-color="{color}" stop-opacity=".18"/>'
+         f'<radialGradient id="vg-{slug}" cx="70%" cy="30%" r="60%"><stop offset="0" stop-color="{color}" stop-opacity=".26"/>'
          f'<stop offset="1" stop-color="{color}" stop-opacity="0"/></radialGradient></defs>',
          sheet(W, H, 18, PAPER2),
-         f'<g clip-path="url(#vc-{slug})"><rect width="{W}" height="{V}" fill="{mix(color, .07, PAPER2)}"/><rect width="{W}" height="{V}" fill="url(#vg-{slug})"/></g>',
-         f'<line x1="0" x2="{W}" y1="{V}" y2="{V}" stroke="{mix(color, .18, LINE)}"/>']
+         f'<g clip-path="url(#vc-{slug})"><rect width="{W}" height="{V}" fill="{mix(color, .1, PAPER2)}"/><rect width="{W}" height="{V}" fill="url(#vg-{slug})"/></g>',
+         f'<line x1="0" x2="{W}" y1="{V}" y2="{V}" stroke="{mix(color, .3, LINE)}"/>']
     lw = logo_h
     b.append(f'<g opacity="0">{fade_up(.1, .8, 12)}<image href="{logo_uri(logo, recolor)}" x="{(W-lw)/2+pad:.1f}" y="{(V-lw)/2:.1f}" width="{lw}" height="{lw}" preserveAspectRatio="xMidYMid meet"/></g>')
     pl, pw = pill(32, V + 26, STATUT[statut], color)
@@ -295,13 +306,14 @@ def next_up():
         x = 32 + i * cw
         b.append(f'<g opacity="0">{fade_up(.2 + i*.15, .7, 10)}{tile(x, 62, 72, c, lg, pad)}'
                  f'{P(SERIF_S, n, 24, x+90, 88, INK)}{P(SANS, d, 13.5, x+90, 110, INK2)}'
-                 f'<circle cx="{x+94}" cy="127" r="3" fill="{c}"/>{P(MONO_B, st, 10, x+103, 131, INK, .1)}</g>')
+                 f'<circle cx="{x+94}" cy="127" r="3" fill="{lift(c)}"/>{P(MONO_B, st, 10, x+103, 131, INK, .1)}</g>')
     save("next-up.svg", W, H, "".join(b), "Next up: Tenerium, Silly Little Robots, Strawbelai")
 
 
 # ═══ SCOREBOARD ════════════════════════════════════════════════════════
 def score(slug, color, logo, pad, rank, of, title, detail, frac, bar_label, link, recolor=None):
     W, H = 1280, 128
+    color = lift(color)
     b = [sheet(W, H, 18), f'<g opacity="0">{fade_up(.05)}{tile(28, 24, 80, color, logo, pad, recolor, 18)}</g>',
          f'<g opacity="0">{fade_up(.1)}{P(SERIF, rank, 50, 134, 82, color)}{P(MONO, of, 11.5, 136 + SERIF.width(rank, 50) + 10, 82, INK2, .08)}</g>',
          f'<g opacity="0">{fade_up(.25)}{P(SANS, title, 19, 440, 58, INK)}{P(MONO, detail, 11, 440, 84, INK2, .06)}</g>']
@@ -393,8 +405,8 @@ def skyline(repos):
             continue
         h = 5 + 236 * math.sqrt(c / mx)
         t = math.sqrt(c / mx)
-        front, side, topc = mix(ACC, .28 + .72 * t), mix(ACC, .28 + .72 * t, "#5a1e06"), mix(ACC, .14 + .4 * t)
-        side = mix(side, .55, mix(ACC, .28 + .72 * t))
+        front = mix(ACC, .3 + .7 * t, PAPER2)
+        side, topc = mix("#000000", .38, front), mix("#ffc3a3", .25 + .75 * t, PAPER2)
         geo = (f'<path d="M{x0:.1f} {y0:.1f}h{fw:.1f}v{-h:.1f}h{-fw:.1f}z" fill="{front}"/>'
                f'<path d="M{x0+fw:.1f} {y0:.1f}l{bw:.1f} {bdy:.1f}v{-h:.1f}l{-bw:.1f} {-bdy:.1f}z" fill="{side}"/>'
                f'<path d="M{x0:.1f} {y0-h:.1f}h{fw:.1f}l{bw:.1f} {bdy:.1f}h{-fw:.1f}z" fill="{topc}"/>')
@@ -458,7 +470,7 @@ if __name__ == "__main__":
     venture("tesselle", "Tesselle", "tesselle.svg", "#4E7D68", "en-cours", "Founder · design and engineering",
             "A modular living surface: the function follows the tile.",
             [("500 mm", "grid"), ("48 V", "safe low voltage"), ("4", "circuit boards designed")], "Preview", logo_h=118)
-    venture("maliciousmusic", "Malicious Music", "maliciousmusic-violet.svg", "#692D5D", "en-cours", "Founder · research and development",
+    venture("maliciousmusic", "Malicious Music", "maliciousmusic-white.svg", "#692D5D", "en-cours", "Founder · research and development",
             "Audioware: rebuild a track instead of cutting it apart.",
             [("0.91", "note F1 on unseen mixes"), ("96 %", "hits found, within 1 ms"), ("221", "automated tests")], "Preview")
     venture("otto", "Otto", "otto.svg", "#7DBE3C", "en-cours", "Solo research",
