@@ -391,7 +391,7 @@ def skyline(repos):
             if d["date"] <= today:
                 bars.append((wi, d["weekday"], d["contributionCount"], d["date"]))
     bars.sort(key=lambda t: (-t[1], t[0]))
-    b = [sheet(W, H, 18), P(MONO, "FIG. 02 — 2026, ONE BAR PER DAY", 11, 40, 52, INK2, .12),
+    b = [sheet(W, H, 18), P(MONO, "FIG. 01 — 2026, ONE BAR PER DAY", 11, 40, 52, INK2, .12),
          odometer(f"{total:,}", SERIF, 64, 40, 130, INK, .2, "skod"),
          P(MONO, "CONTRIBUTIONS SINCE JAN 1", 10.5, 42, 156, INK2, .1)]
     fw, bw = cw * 0.78, dx * 0.82
@@ -435,6 +435,39 @@ def skyline(repos):
     save("skyline.svg", W, H, "".join(b), f"{total} contributions in 2026, peak {mx} in one day")
 
 
+# ═══ LANGUAGE STACK (share of code, by bytes, across every repository) ═
+LANG_COLORS = {"HTML": "#e34c26", "Python": "#3572A5", "JavaScript": "#f1e05a", "TypeScript": "#3178c6", "CSS": "#663399",
+               "Rust": "#dea584", "PLpgSQL": "#336790", "Solidity": "#AA6746", "Lean": "#5B8DEF", "Shell": "#89e051",
+               "Astro": "#ff5a03", "PHP": "#4F5D95", "Vue": "#41b883", "C": "#555555"}
+
+
+def languages():
+    data = json.load(open(os.path.join(HERE, "languages.json")))
+    tot = sum(data["bytes"].values())
+    top = list(data["bytes"].items())[:8]
+    rest = tot - sum(v for _, v in top)
+    rows = [(k, v / tot, lift(LANG_COLORS.get(k, INK3))) for k, v in top] + ([("Other", rest / tot, INK3)] if rest else [])
+    W, H = 1280, 300
+    x0, x1, y, bh = 40, W - 40, 96, 26
+    b = [sheet(W, H, 18), P(MONO, f"FIG. 02 — SHARE OF CODE ACROSS {data['repositories']} REPOSITORIES, BY BYTES", 11, x0, 52, INK2, .12),
+         f'<clipPath id="lgclip"><rect x="{x0}" y="{y}" width="{x1-x0}" height="{bh}" rx="{bh/2}"/></clipPath>',
+         f'<rect x="{x0}" y="{y}" width="{x1-x0}" height="{bh}" rx="{bh/2}" fill="{PAPER2}"/><g clip-path="url(#lgclip)">']
+    x = x0
+    for i, (k, f, c) in enumerate(rows):
+        w = (x1 - x0) * f
+        b.append(f'<rect x="{x:.1f}" y="{y}" width="0" height="{bh}" fill="{c}"><animate attributeName="width" from="0" to="{max(w - 2, 1):.1f}" '
+                 f'begin="{.3 + i*.12:.2f}s" dur=".8s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".2 .8 .2 1"/></rect>')
+        x += w
+    b.append('</g>')
+    cols, cw = 3, (x1 - x0) / 3
+    for i, (k, f, c) in enumerate(rows):
+        cx, cy = x0 + (i % cols) * cw, 172 + (i // cols) * 40
+        pct = f"{f*100:.1f} %" if f >= .001 else "<0.1 %"
+        b.append(f'<g opacity="0">{fade_up(.9 + i*.08, .6, 6)}<circle cx="{cx+6:.1f}" cy="{cy-6:.1f}" r="6" fill="{c}"/>'
+                 f'{P(SANS, k, 19, cx + 24, cy, INK)}{P(MONO, pct, 15, cx + cw - 40, cy, INK, .05, "end")}</g>')
+    save("languages.svg", W, H, "".join(b), ", ".join(f"{k} {f*100:.1f}%" for k, f, _ in rows))
+
+
 # ═══ FOOTER (portfolio .contact) ═══════════════════════════════════════
 def footer():
     W, H = 1280, 210
@@ -448,7 +481,7 @@ def footer():
 
 
 if __name__ == "__main__":
-    REPOS = 49
+    REPOS = json.load(open(os.path.join(HERE, "languages.json")))["repositories"]
     cal, today, peak, streak, active = calendar()
     total = cal["totalContributions"]
     metrics([(f"{total:,}", "contributions", "in 2026"), (str(peak["contributionCount"]), "in a single day", fdate(peak["date"])),
@@ -457,12 +490,12 @@ if __name__ == "__main__":
     button("linkedin", "linkedin", "LinkedIn", "HADRIEN LONJARET")
     button("kaggle", "kaggle", "Kaggle", "AGENT33")
     button("email", "mail", "Email", "PROTON MAIL")
-    header("01", "Now building", "6 VENTURES IN FLIGHT", "building")
-    header("02", "2026 scoreboard", "COMPETITIONS + RESEARCH", "scoreboard")
-    header("03", "Operating system", "HOW THE WORK GETS DONE", "os")
-    header("04", "Open research", "PUBLIC REPOSITORIES", "research")
-    header("05", "Output", "ONE YEAR, EVERY DAY COUNTED", "output")
-    header("06", "Stack", "WHAT IT IS BUILT WITH", "stack")
+    header("01", "Output", "ONE YEAR, EVERY DAY COUNTED", "output")
+    header("02", "Stack", "WHAT IT IS BUILT WITH", "stack")
+    header("03", "Now building", "6 VENTURES IN FLIGHT", "building")
+    header("04", "2026 scoreboard", "COMPETITIONS + RESEARCH", "scoreboard")
+    header("05", "Operating system", "HOW THE WORK GETS DONE", "os")
+    header("06", "Open research", "PUBLIC REPOSITORIES", "research")
     # ventures : the portfolio's sheets (data/projets.mjs : couleur, logo, statut, role, accroche, chiffres)
     venture("framework", "FRAMEWORK", "framework.svg", "#F48037", "en-cours", "Co-founder · development, management, CFO",
             "Design, test and build a bike frame, from first sketch to factory.",
@@ -499,4 +532,5 @@ if __name__ == "__main__":
     repo("pam-trading-bot", "The market as a weighted council of behavioural tribes, voting every 15 s.", "Python", "#3572A5", "QUANT")
     repo("harmonies", "Online board-game adaptation: pure rules engine, bots, Supabase realtime, PWA.", "TypeScript", "#3178C6", "GAME")
     skyline(REPOS)
+    languages()
     footer()

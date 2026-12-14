@@ -1,0 +1,25 @@
+{
+ "repositories": 51,
+ "bytes": {
+  "HTML": 70971120,
+  "Python": 35874061,
+  "JavaScript": 15337956,
+  "TypeScript": 9199869,
+  "CSS": 2170604,
+  "Rust": 2167534,
+  "PLpgSQL": 792894,
+  "Solidity": 505497,
+  "Astro": 314190,
+  "PHP": 313991,
+  "Vue": 264827,
+  "Lean": 239059,
+  "C": 226228,
+  "Shell": 221231,
+  "PowerShell": 190033,
+  "LLVM": 148782,
+  "TeX": 110214,
+  "Java": 48379,
+  "Batchfile": 18410,
+  "Dockerfile": 3614
+ }
+}
