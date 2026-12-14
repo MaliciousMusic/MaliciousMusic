@@ -432,7 +432,7 @@ def skyline(repos):
     for i, (k, v) in enumerate(leg):
         x = 42 + i * 140
         b.append(f'<g opacity="0">{fade_up(.6 + i*.1, .6, 6)}{P(SERIF_S, v, 24, x, 206, INK)}{P(MONO, k, 10, x, 226, INK2, .1)}</g>')
-    save("skyline.svg", W, H, "".join(b), f"{total} contributions in 2026, peak {mx} in one day")
+    save("contributions.svg", W, H, "".join(b), f"{total} contributions in 2026, peak {mx} in one day")
 
 
 # ═══ LANGUAGE STACK (share of code, by bytes, across every repository) ═
@@ -490,7 +490,7 @@ if __name__ == "__main__":
     button("linkedin", "linkedin", "LinkedIn", "HADRIEN LONJARET")
     button("kaggle", "kaggle", "Kaggle", "AGENT33")
     button("email", "mail", "Email", "PROTON MAIL")
-    header("01", "Output", "ONE YEAR, EVERY DAY COUNTED", "output")
+    header("01", "Output", "ONE YEAR, EVERY DAY COUNTED", "graph")
     header("02", "Stack", "WHAT IT IS BUILT WITH", "stack")
     header("03", "Now building", "6 VENTURES IN FLIGHT", "building")
     header("04", "2026 scoreboard", "COMPETITIONS + RESEARCH", "scoreboard")

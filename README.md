@@ -6,9 +6,9 @@
 
 <img src="assets/metrics.svg?v=8" width="100%" alt="13,293 contributions in 2026 · 683 in a single day · 51 repositories · 6 ventures · 1st NeurIPS 2026 RealPDE Track 1 · 24 OEIS terms" />
 
-<img src="assets/h-output.svg?v=8" width="100%" alt="01 — Output" />
+<img src="assets/h-graph.svg?v=8" width="100%" alt="01 — Output" />
 
-<img src="assets/skyline.svg?v=8" width="100%" alt="2026 contribution skyline" />
+<img src="assets/contributions.svg?v=8" width="100%" alt="2026 contribution skyline" />
 
 <img src="assets/h-stack.svg?v=8" width="100%" alt="02 — Stack" />
 
